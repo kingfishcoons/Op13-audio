@@ -80,8 +80,8 @@ fun CalibrateScreen(setup: SetupState, calibration: CalibrationState, micCheck: 
 
     Section("Check the phone mic") {
         Text(
-            "No UMIK-1 needed. The app plays noise at two levels and checks that the mic follows the change. " +
-                "Use a Bluetooth speaker at a moderate volume in a quiet room. It takes about 45 seconds.",
+            "No UMIK-1 needed. The app plays noise at four levels and checks that the mic follows each change. " +
+                "Use a Bluetooth speaker in a quiet room. A louder volume tests more of the mic's range. It takes about a minute.",
         )
         if (micCheck.activity != null) {
             Progress(micCheck.activity, micCheck.progress, actions.cancel)

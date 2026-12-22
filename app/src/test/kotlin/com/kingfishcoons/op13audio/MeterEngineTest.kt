@@ -14,6 +14,22 @@ import kotlin.math.sqrt
 
 class MeterEngineTest {
     @Test
+    fun strongestToneIgnoresRumble() {
+        val engine = MeterEngine(MicCalibration(120.0, ResponseCurve.FLAT))
+        for (n in 0 until 40) {
+            engine.process(
+                FloatArray(PressureFilter.BLOCK) {
+                    val t = (n * PressureFilter.BLOCK + it).toDouble() / SAMPLE_RATE
+                    (0.05 * sin(2 * PI * 25 * t) + 0.01 * sin(2 * PI * 1000 * t)).toFloat()
+                },
+            )
+        }
+        val spectrum = engine.spectrum()!!
+        assertEquals(1000.0, spectrum.peakFrequency, 0.1)
+        assertEquals("level is shown unweighted", 77.0, spectrum.peakLevel, 1.5)
+    }
+
+    @Test
     fun everyAnalyserViewAgreesOnATone() {
         val engine = MeterEngine(MicCalibration(120.0, ResponseCurve.FLAT))
         val frequency = 1500.0

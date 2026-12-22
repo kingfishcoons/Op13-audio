@@ -8,6 +8,7 @@ import com.kingfishcoons.op13audio.core.SAMPLE_RATE
 import com.kingfishcoons.op13audio.core.SpectrumAnalyzer
 import com.kingfishcoons.op13audio.core.SplMeter
 import com.kingfishcoons.op13audio.core.Weighting
+import com.kingfishcoons.op13audio.core.dbToPower
 import com.kingfishcoons.op13audio.core.isClipped
 import com.kingfishcoons.op13audio.core.powerToDb
 import kotlin.math.ceil
@@ -27,6 +28,7 @@ class SpectrumView(
     val bands: DoubleArray,
     /** Level of a steady tone at each of [LINE_FREQUENCIES]. */
     val line: DoubleArray,
+    /** The tone that sounds loudest, judged by A-weighted level so that rumble does not win. */
     val peakFrequency: Double,
     val peakLevel: Double,
 ) {
@@ -63,6 +65,7 @@ class MeterEngine(calibration: MicCalibration) {
     private val quickAnalyzer = SpectrumAnalyzer(size = 8192, hop = PressureFilter.BLOCK)
     private var column: FloatArray? = null
     private val average = DoubleArray(analyzer.power.size)
+    private val audibility = DoubleArray(average.size) { dbToPower(Weighting.A.gainDb(it * analyzer.binWidth)) }
     private var averagedFrames = 0
     private var averaging = Averaging.LIVE
 
@@ -104,7 +107,9 @@ class MeterEngine(calibration: MicCalibration) {
         if (averagedFrames == 0) return null
         val width = analyzer.binWidth
         var top = ceil(20 / width).toInt()
-        for (k in top..(20_000 / width).toInt()) if (average[k] > average[top]) top = k
+        for (k in top..(20_000 / width).toInt()) {
+            if (average[k] * audibility[k] > average[top] * audibility[top]) top = k
+        }
         return SpectrumView(
             bands = Bands.THIRD_OCTAVE.sum(average, width).map(::powerToDb).toDoubleArray(),
             line = toneLevels(average, width, SpectrumView.LINE_FREQUENCIES),
