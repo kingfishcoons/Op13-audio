@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.Op13Audio" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/page</item>
+    </style>
+    <color name="page">#0B0B0B</color>
+</resources>
