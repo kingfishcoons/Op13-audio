@@ -34,8 +34,10 @@ import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
 import com.kingfishcoons.op13audio.Averaging
 import com.kingfishcoons.op13audio.MeterState
 import com.kingfishcoons.op13audio.SpectrumView
@@ -47,19 +49,27 @@ import kotlin.math.roundToInt
 private const val TOP_DB = 110.0
 private const val BOTTOM_DB = 0.0
 
-private fun frequencyText(hz: Double) =
+enum class AnalyserView(val label: String) { BANDS("1/3 octave"), FFT("FFT"), SPECTROGRAM("Spectrogram") }
+
+internal fun frequencyText(hz: Double) =
     if (hz >= 1000) String.format(Locale.US, "%.2f kHz", hz / 1000) else String.format(Locale.US, "%.1f Hz", hz)
 
 @Composable
-fun AnalyserScreen(state: MeterState, onAveraging: (Averaging) -> Unit, onReset: () -> Unit, onRetry: () -> Unit) = Column(
+fun AnalyserScreen(
+    state: MeterState,
+    onAveraging: (Averaging) -> Unit,
+    onReset: () -> Unit,
+    onRetry: () -> Unit,
+    firstView: AnalyserView = AnalyserView.BANDS,
+) = Column(
     Modifier.fillMaxSize().padding(16.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
 ) {
-    var fine by rememberSaveable { mutableStateOf(false) }
-    /** Where the person last touched, as a fraction of the plot's width. */
-    var cursor by remember { mutableStateOf<Float?>(null) }
+    var view by rememberSaveable { mutableStateOf(firstView) }
+    /** Where the person last touched, as fractions of the plot's width and height. */
+    var cursor by remember(view) { mutableStateOf<Offset?>(null) }
 
-    Choice(listOf(false, true), fine, { if (it) "FFT" else "1/3 octave" }, { fine = it })
+    Choice(AnalyserView.entries, view, { it.label }, { view = it })
     val error = state.error
     if (error != null) {
         Notice(error, Palette.Critical)
@@ -69,7 +79,7 @@ fun AnalyserScreen(state: MeterState, onAveraging: (Averaging) -> Unit, onReset:
     val spectrum = state.spectrum
     val readout = when {
         spectrum == null -> "Listening"
-        else -> cursor?.let { readAt(spectrum, fine, it) }
+        else -> cursor?.let { if (view == AnalyserView.SPECTROGRAM) readAt(state.spectrogram, it) else readAt(spectrum, view, it.x) }
             ?: "Strongest: ${frequencyText(spectrum.peakFrequency)} at ${spectrum.peakLevel.level()} dB"
     }
     Text(readout, style = MaterialTheme.typography.titleMedium)
@@ -79,38 +89,57 @@ fun AnalyserScreen(state: MeterState, onAveraging: (Averaging) -> Unit, onReset:
         Modifier
             .fillMaxWidth()
             .weight(1f)
-            .semantics { contentDescription = "Sound level by frequency. $readout" }
-            .pointerInput(Unit) {
-                val left = AXIS_WIDTH.toPx()
-                fun at(x: Float) = ((x - left) / (size.width - left)).coerceIn(0f, 1f)
+            .semantics { contentDescription = "${view.label}. $readout" }
+            .pointerInput(view) {
+                val plot = plotArea(size.toSize())
+                fun at(touch: Offset) = Offset(
+                    ((touch.x - plot.left) / plot.width).coerceIn(0f, 1f),
+                    ((touch.y - plot.top) / plot.height).coerceIn(0f, 1f),
+                )
                 awaitEachGesture {
-                    cursor = at(awaitFirstDown().position.x)
+                    cursor = at(awaitFirstDown().position)
                     while (true) {
                         val change = awaitPointerEvent().changes.first()
                         if (!change.pressed) break
-                        cursor = at(change.position.x)
+                        cursor = at(change.position)
                         change.consume()
                     }
                 }
             },
     ) {
-        val plot = Rect(AXIS_WIDTH.toPx(), 8.dp.toPx(), size.width, size.height - 20.dp.toPx())
-        axes(plot, measurer)
-        if (spectrum == null) return@Canvas
-        if (fine) line(plot, spectrum) else bars(plot, spectrum, cursor?.let(::bandAt))
-        cursor?.takeIf { fine }?.let {
-            val x = plot.left + it * plot.width
-            drawLine(Palette.Ink, Offset(x, plot.top), Offset(x, plot.bottom), 1.dp.toPx())
+        val plot = plotArea(size)
+        val touch = cursor?.let { Offset(plot.left + it.x * plot.width, plot.top + it.y * plot.height) }
+        when (view) {
+            AnalyserView.BANDS -> {
+                axes(plot, measurer)
+                spectrum?.let { bars(plot, it, cursor?.let { at -> bandAt(at.x) }) }
+            }
+            AnalyserView.FFT -> {
+                axes(plot, measurer)
+                spectrum?.let { line(plot, it) }
+                touch?.let { drawLine(Palette.Ink, Offset(it.x, plot.top), Offset(it.x, plot.bottom), 1.dp.toPx()) }
+            }
+            AnalyserView.SPECTROGRAM -> {
+                spectrogram(plot, state.spectrogram, measurer)
+                touch?.let {
+                    drawLine(Palette.Ink, Offset(it.x, plot.top), Offset(it.x, plot.bottom), 1.dp.toPx())
+                    drawLine(Palette.Ink, Offset(plot.left, it.y), Offset(plot.right, it.y), 1.dp.toPx())
+                }
+            }
         }
     }
-    Choice(Averaging.entries, state.averaging, { it.label }, onAveraging)
+    if (view == AnalyserView.SPECTROGRAM) {
+        SpectrogramKey()
+    } else {
+        Choice(Averaging.entries, state.averaging, { it.label }, onAveraging)
+    }
     SecondaryButton({
         cursor = null
         onReset()
     }) { Text("Reset") }
 }
 
-private val AXIS_WIDTH = 30.dp
+private fun Density.plotArea(size: Size) = Rect(30.dp.toPx(), 8.dp.toPx(), size.width, size.height - 20.dp.toPx())
 
 private val bands = Bands.THIRD_OCTAVE
 private val axisLow = bands.lowerEdge(0)
@@ -120,8 +149,8 @@ private fun position(frequency: Double) = (ln(frequency / axisLow) / ln(axisHigh
 
 private fun bandAt(fraction: Float) = (fraction * bands.size).toInt().coerceIn(0, bands.size - 1)
 
-private fun readAt(spectrum: SpectrumView, fine: Boolean, fraction: Float): String {
-    if (!fine) {
+private fun readAt(spectrum: SpectrumView, view: AnalyserView, fraction: Float): String {
+    if (view == AnalyserView.BANDS) {
         val band = bandAt(fraction)
         val name = Bands.nominalName(bands.centres[band])
         val unit = if (name.endsWith("k")) "${name.dropLast(1)} kHz" else "$name Hz"
@@ -137,6 +166,11 @@ private fun readAt(spectrum: SpectrumView, fine: Boolean, fraction: Float): Stri
 private fun levelY(plot: Rect, level: Double) =
     (plot.bottom - (level - BOTTOM_DB) / (TOP_DB - BOTTOM_DB) * plot.height).toFloat().coerceIn(plot.top, plot.bottom)
 
+internal val OCTAVES = listOf(
+    31.5 to "31", 63.0 to "63", 125.0 to "125", 250.0 to "250", 500.0 to "500",
+    1000.0 to "1k", 2000.0 to "2k", 4000.0 to "4k", 8000.0 to "8k", 16_000.0 to "16k",
+)
+
 private fun DrawScope.axes(plot: Rect, measurer: TextMeasurer) {
     val style = TextStyle(color = Palette.InkSoft, fontSize = 11.sp)
     for (level in BOTTOM_DB.toInt()..TOP_DB.toInt() step 20) {
@@ -145,8 +179,7 @@ private fun DrawScope.axes(plot: Rect, measurer: TextMeasurer) {
         val text = measurer.measure("$level", style)
         drawText(text, topLeft = Offset(0f, y - text.size.height / 2f))
     }
-    val marks = listOf(31.5 to "31", 63.0 to "63", 125.0 to "125", 250.0 to "250", 500.0 to "500", 1000.0 to "1k", 2000.0 to "2k", 4000.0 to "4k", 8000.0 to "8k", 16_000.0 to "16k")
-    for ((frequency, label) in marks) {
+    for ((frequency, label) in OCTAVES) {
         val x = plot.left + position(frequency) * plot.width
         val text = measurer.measure(label, style)
         drawText(text, topLeft = Offset(x - text.size.width / 2f, plot.bottom + 4.dp.toPx()))

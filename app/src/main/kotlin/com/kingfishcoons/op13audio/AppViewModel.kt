@@ -44,6 +44,8 @@ data class MeterState(
     /** A-weighted Fast levels for the chart, oldest first. */
     val history: List<Double> = emptyList(),
     val spectrum: SpectrumView? = null,
+    /** [Spectrogram] columns, oldest first. */
+    val spectrogram: List<FloatArray> = emptyList(),
     val averaging: Averaging = Averaging.LIVE,
     val input: InputInfo? = null,
     val error: String? = null,
@@ -142,6 +144,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             }
             val engine = withContext(Dispatchers.Default) { MeterEngine(calibration) }
             val history = ArrayDeque<Double>()
+            val columns = ArrayDeque<FloatArray>()
             synchronized(log) { log.clear() }
             var lastSecond = 0
             resetRequested = false
@@ -150,6 +153,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     if (resetRequested) {
                         resetRequested = false
                         engine.resetRun()
+                        columns.clear()
                         synchronized(log) { log.clear() }
                         lastSecond = 0
                     }
@@ -163,8 +167,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                         lastSecond = reading.seconds.toInt()
                         synchronized(log) { if (log.size < MAX_LOG_ROWS) log += reading.logRow(lastSecond) }
                     }
+                    engine.takeColumn()?.let {
+                        columns.addLast(it)
+                        if (columns.size > Spectrogram.COLUMNS) columns.removeFirst()
+                    }
                     val spectrum = engine.spectrum()
-                    _meter.update { it.copy(reading = reading, history = history.toList(), spectrum = spectrum) }
+                    _meter.update {
+                        it.copy(reading = reading, history = history.toList(), spectrum = spectrum, spectrogram = columns.toList())
+                    }
                     true
                 }
             } catch (e: MicException) {
