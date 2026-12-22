@@ -12,7 +12,7 @@ android {
 
     defaultConfig {
         applicationId = "com.kingfishcoons.op13audio"
-        minSdk = 31
+        minSdk = 35 // The OnePlus 13 shipped with Android 15.
         targetSdk = 36
         versionCode = 1
         versionName = "0.1"
@@ -37,7 +37,10 @@ android {
 
     buildFeatures { compose = true }
 
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.systemProperty("roborazzi.test.record", "true") }
+    }
 }
 
 kotlin {
