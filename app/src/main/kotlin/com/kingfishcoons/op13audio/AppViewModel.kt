@@ -36,7 +36,6 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.io.OutputStream
 import java.util.Locale
-import kotlin.math.abs
 
 data class MeterState(
     val mic: Mic = Mic.PHONE,
@@ -282,10 +281,14 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                 val ambient = capture(Mic.PHONE, "Listening to the quiet room", report)
                 startNoise(allowPhoneSpeaker = true)
                 val ownSpeaker = player.usesPhoneSpeaker()
-                val loud = capture(Mic.PHONE, "Measuring the noise", report)
-                val quiet = captureQuiet(Mic.PHONE, report)
-                val step = PhoneCalibrator.levelStep(ambient, loud, quiet)
-                _micCheck.value = MicCheckState(outcome = describeCheck(step, loud.clipped, ownSpeaker))
+                val captures = MIC_CHECK_DROPS_DB.mapIndexed { i, drop ->
+                    if (drop > 0) {
+                        player.attenuate(drop)
+                        delay(NOISE_SETTLE_MS)
+                    }
+                    capture(Mic.PHONE, "Measuring level ${i + 1} of ${MIC_CHECK_DROPS_DB.size}", report)
+                }
+                _micCheck.value = MicCheckState(outcome = describeMicCheck(ambient, captures, ownSpeaker))
             } catch (e: MicException) {
                 _micCheck.value = MicCheckState(outcome = e.message)
             } catch (e: CancellationException) {
@@ -294,21 +297,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
             } finally {
                 player.stop()
             }
-        }
-    }
-
-    private fun describeCheck(step: Double?, clipped: Boolean, ownSpeaker: Boolean): String {
-        if (clipped) return "The noise overloaded the microphone. Turn the volume down and run the check again."
-        if (step == null) return "The noise was too quiet compared with the room. Turn the volume up and run the check again."
-        val measured = String.format(Locale.US, "%.1f", step)
-        val setup = "The noise dropped by ${QUIET_STEP_DB.toInt()} dB and the mic heard $measured dB."
-        return when {
-            abs(step - QUIET_STEP_DB) <= PhoneCalibrator.MAX_LINEARITY_ERROR_DB ->
-                "Passed. $setup The mic follows level changes, so a calibration should hold at other levels."
-            ownSpeaker ->
-                "Unclear. $setup The phone's own speaker adjusts loudness by itself, so repeat this with a Bluetooth speaker."
-            else ->
-                "Failed. $setup Something is adjusting the level, in the phone or in the speaker. Try another speaker at a moderate volume."
         }
     }
 
