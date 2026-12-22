@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,11 +64,10 @@ fun CalibrateScreen(setup: SetupState, calibration: CalibrationState, micCheck: 
                 else -> "Loaded."
             },
         )
-        OutlinedButton(actions.importFile, enabled = !busy) { Text("Load calibration file") }
+        SecondaryButton(actions.importFile, enabled = !busy) { Text("Load calibration file") }
     }
 
     if (setup.umikLoaded) {
-        Section("Calibrate the phone mic") { Wizard(calibration, busy, actions) }
         Section("Check the UMIK-1 level") {
             Text(
                 "Phones can add gain to a USB mic without saying so. Once, compare the UMIK-1 reading on the Meter tab " +
@@ -77,6 +75,7 @@ fun CalibrateScreen(setup: SetupState, calibration: CalibrationState, micCheck: 
             )
             TrimField("Add to UMIK-1 readings", setup.umikTrimDb, enabled = !busy, actions.setUmikTrim)
         }
+        Section("Calibrate the phone mic") { Wizard(calibration, busy, actions) }
     }
 
     Section("Check the phone mic") {
@@ -88,7 +87,7 @@ fun CalibrateScreen(setup: SetupState, calibration: CalibrationState, micCheck: 
             Progress(micCheck.activity, micCheck.progress, actions.cancel)
         } else {
             micCheck.outcome?.let { Text(it) }
-            OutlinedButton(actions.runMicCheck, enabled = !busy) { Text("Run mic check") }
+            SecondaryButton(actions.runMicCheck, enabled = !busy) { Text("Run mic check") }
         }
     }
 
@@ -102,7 +101,7 @@ fun CalibrateScreen(setup: SetupState, calibration: CalibrationState, micCheck: 
         )
         TrimField("Add to phone readings", setup.phoneTrimDb, enabled = !busy, actions.setPhoneTrim)
         if (setup.phoneCalibrated) {
-            OutlinedButton(actions.exportPhone, enabled = !busy) { Text("Save calibration as a file") }
+            SecondaryButton(actions.exportPhone, enabled = !busy) { Text("Save calibration as a file") }
         }
     }
 }
@@ -138,7 +137,7 @@ private fun Wizard(state: CalibrationState, busy: Boolean, actions: CalibrateAct
         Choice(listOf(true, false), state.noiseFromApp, { if (it) "Bluetooth speaker" else "Other device" }, actions.setNoiseFromApp)
         if (!state.noiseFromApp) {
             Text("Copy the noise file to the device that will play it. The level-tracking check is skipped this way.", color = Palette.InkSoft)
-            OutlinedButton(actions.exportNoise) { Text("Save noise file") }
+            SecondaryButton(actions.exportNoise) { Text("Save noise file") }
         }
     }
     state.error?.let { Notice(it, Palette.Critical) }
@@ -148,7 +147,7 @@ private fun Wizard(state: CalibrationState, busy: Boolean, actions: CalibrateAct
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Button(actions.measure, enabled = !busy) { Text("Measure") }
             if (state.step != CalibrationStep.AMBIENT) {
-                OutlinedButton(actions.restart, enabled = !busy) { Text("Start over") }
+                SecondaryButton(actions.restart, enabled = !busy) { Text("Start over") }
             }
         }
     }
@@ -175,7 +174,7 @@ private fun Result(result: CalibrationResult, saved: Boolean, actions: Calibrate
     if (saved) Text("Saved. The phone mic now uses this calibration.")
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (result.calibration != null && !saved) Button(actions.save) { Text("Save") }
-        OutlinedButton(actions.restart) { Text("Start over") }
+        SecondaryButton(actions.restart) { Text("Start over") }
     }
 }
 
@@ -185,8 +184,8 @@ private fun hertz(value: Double) =
 @Composable
 private fun Progress(activity: String, progress: Float, onCancel: () -> Unit) {
     Text(activity)
-    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-    OutlinedButton(onCancel) { Text("Cancel") }
+    LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), trackColor = Palette.Grid)
+    SecondaryButton(onCancel) { Text("Cancel") }
 }
 
 @Composable

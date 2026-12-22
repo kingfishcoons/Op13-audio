@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -105,7 +104,7 @@ fun AnalyserScreen(state: MeterState, onAveraging: (Averaging) -> Unit, onReset:
         }
     }
     Choice(Averaging.entries, state.averaging, { it.label }, onAveraging)
-    OutlinedButton({
+    SecondaryButton({
         cursor = null
         onReset()
     }) { Text("Reset") }

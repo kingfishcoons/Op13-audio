@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
@@ -99,8 +101,8 @@ fun MeterScreen(
     }
     HistoryChart(state.history)
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedButton(onReset) { Text("Reset") }
-        OutlinedButton(onSaveLog) { Text("Save log") }
+        SecondaryButton(onReset) { Text("Reset") }
+        SecondaryButton(onSaveLog) { Text("Save log") }
         val seconds = state.reading?.seconds?.toInt() ?: 0
         Text(String.format(Locale.US, "%d:%02d", seconds / 60, seconds % 60), color = Palette.InkSoft)
     }
@@ -139,6 +141,14 @@ fun Notice(text: String, color: Color) = Row(
     Text("!", color = color, fontWeight = FontWeight.Bold)
     Text(text, style = MaterialTheme.typography.bodyMedium)
 }
+
+@Composable
+fun SecondaryButton(onClick: () -> Unit, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) = OutlinedButton(
+    onClick,
+    enabled = enabled,
+    colors = ButtonDefaults.outlinedButtonColors(contentColor = Palette.Ink),
+    content = content,
+)
 
 @Composable
 private fun Tile(label: String, value: String, modifier: Modifier) =

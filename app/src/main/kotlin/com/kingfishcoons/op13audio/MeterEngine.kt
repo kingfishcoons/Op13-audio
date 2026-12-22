@@ -10,6 +10,7 @@ import com.kingfishcoons.op13audio.core.SplMeter
 import com.kingfishcoons.op13audio.core.Weighting
 import com.kingfishcoons.op13audio.core.isClipped
 import com.kingfishcoons.op13audio.core.powerToDb
+import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.pow
@@ -87,7 +88,7 @@ class MeterEngine(calibration: MicCalibration) {
             for (k in low..high) peak = max(peak, average[k])
             powerToDb(peak / SpectrumAnalyzer.HANN_PEAK_TO_TONE)
         }
-        var top = (20 / width).toInt()
+        var top = ceil(20 / width).toInt()
         for (k in top..(20_000 / width).toInt()) if (average[k] > average[top]) top = k
         return SpectrumView(
             bands = Bands.THIRD_OCTAVE.sum(average, width).map(::powerToDb).toDoubleArray(),
