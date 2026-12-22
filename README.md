@@ -3,14 +3,15 @@
 A sound level meter and spectrum analyser for the OnePlus 13. A miniDSP UMIK-1 is used once, as the
 reference that calibrates the phone's own microphone. After that the phone works alone.
 
-**Status:** built and tested against simulated microphones. It has not yet been tried with a real
-UMIK-1 or checked on a OnePlus 13.
+**Status:** runs on a OnePlus 13, where the phone offers unprocessed input and passes the mic check.
+It has not yet been calibrated with a real UMIK-1.
 
 ## What it does
 
 - **Meter:** A, C and Z weighting, Fast and Slow, Leq, max, min, C-weighted peak, overload warning,
   a one-minute chart and a CSV log.
-- **Analyser:** 1/3-octave bands and a 32k-point FFT, from 20 Hz to 20 kHz, in dB SPL.
+- **Analyser:** 1/3-octave bands, a 32k-point FFT and a 30-second spectrogram, from 20 Hz to 20 kHz,
+  in dB SPL.
 - **Calibrate:** a guided UMIK-1 calibration, a phone mic check that needs no UMIK-1, and manual
   level adjustment.
 

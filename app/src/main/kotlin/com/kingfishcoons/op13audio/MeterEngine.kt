@@ -14,6 +14,7 @@ import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.pow
+import kotlin.math.roundToInt
 
 enum class Averaging(val label: String, val seconds: Double?) {
     LIVE("Live", 0.4),
@@ -33,9 +34,22 @@ class SpectrumView(
         private const val POINTS = 360
 
         /** Evenly spaced on a log axis from 20 Hz to 20 kHz. */
-        val LINE_FREQUENCIES = DoubleArray(POINTS) { 20 * 1000.0.pow(it / (POINTS - 1.0)) }
+        val LINE_FREQUENCIES = logFrequencies(POINTS)
     }
 }
+
+/** Levels over time and frequency, unweighted dB SPL. Each column covers one recording block. */
+object Spectrogram {
+    /** Half a minute. */
+    const val SECONDS = 30
+    const val COLUMNS = SECONDS * SAMPLE_RATE / PressureFilter.BLOCK
+    private const val ROWS = 200
+
+    /** Lowest first, evenly spaced on a log axis from 20 Hz to 20 kHz. */
+    val FREQUENCIES = logFrequencies(ROWS)
+}
+
+private fun logFrequencies(count: Int) = DoubleArray(count) { 20 * 1000.0.pow(it / (count - 1.0)) }
 
 /** One second of the level log. */
 class LogRow(val seconds: Int, val laf: Double, val las: Double, val lcs: Double, val lzs: Double, val laeq: Double?)
@@ -45,6 +59,9 @@ class MeterEngine(calibration: MicCalibration) {
     private val filter = PressureFilter(calibration)
     private val meter = SplMeter()
     private val analyzer = SpectrumAnalyzer(hop = PressureFilter.BLOCK)
+    /** Shorter than [analyzer], so that quick changes stay sharp in the spectrogram. */
+    private val quickAnalyzer = SpectrumAnalyzer(size = 8192, hop = PressureFilter.BLOCK)
+    private var column: FloatArray? = null
     private val average = DoubleArray(analyzer.power.size)
     private var averagedFrames = 0
     private var averaging = Averaging.LIVE
@@ -54,6 +71,10 @@ class MeterEngine(calibration: MicCalibration) {
         meter.process(filter.flat, filter.rolledOff, block.any(::isClipped))
         for (sample in filter.flat) {
             if (analyzer.add(sample)) addFrame()
+            if (quickAnalyzer.add(sample)) {
+                val levels = toneLevels(quickAnalyzer.power, quickAnalyzer.binWidth, Spectrogram.FREQUENCIES)
+                column = FloatArray(levels.size) { levels[it].toFloat() }
+            }
         }
         return meter.reading()
     }
@@ -76,23 +97,17 @@ class MeterEngine(calibration: MicCalibration) {
         for (k in average.indices) average[k] += weight * (analyzer.power[k] - average[k])
     }
 
+    /** The newest spectrogram column, if there is one that has not been taken yet. */
+    fun takeColumn(): FloatArray? = column.also { column = null }
+
     fun spectrum(): SpectrumView? {
         if (averagedFrames == 0) return null
         val width = analyzer.binWidth
-        val frequencies = SpectrumView.LINE_FREQUENCIES
-        val halfStep = (frequencies[1] / frequencies[0]).pow(0.5)
-        val line = DoubleArray(frequencies.size) { i ->
-            val low = (frequencies[i] / halfStep / width).toInt()
-            val high = max(low, (frequencies[i] * halfStep / width).toInt()).coerceAtMost(average.size - 1)
-            var peak = 0.0
-            for (k in low..high) peak = max(peak, average[k])
-            powerToDb(peak / SpectrumAnalyzer.HANN_PEAK_TO_TONE)
-        }
         var top = ceil(20 / width).toInt()
         for (k in top..(20_000 / width).toInt()) if (average[k] > average[top]) top = k
         return SpectrumView(
             bands = Bands.THIRD_OCTAVE.sum(average, width).map(::powerToDb).toDoubleArray(),
-            line = line,
+            line = toneLevels(average, width, SpectrumView.LINE_FREQUENCIES),
             peakFrequency = peakPosition(top) * width,
             peakLevel = powerToDb(average[top] / SpectrumAnalyzer.HANN_PEAK_TO_TONE),
         )
@@ -105,6 +120,18 @@ class MeterEngine(calibration: MicCalibration) {
         val c = powerToDb(average[k + 1])
         val curvature = a - 2 * b + c
         return if (curvature < 0) k + 0.5 * (a - c) / curvature else k.toDouble()
+    }
+}
+
+/** Highest level around each of the evenly log-spaced [frequencies], scaled to read a steady tone correctly. */
+private fun toneLevels(power: DoubleArray, binWidth: Double, frequencies: DoubleArray): DoubleArray {
+    val halfStep = (frequencies[1] / frequencies[0]).pow(0.5)
+    return DoubleArray(frequencies.size) { i ->
+        val low = (frequencies[i] / halfStep / binWidth).roundToInt()
+        val high = max(low, (frequencies[i] * halfStep / binWidth).roundToInt()).coerceAtMost(power.size - 1)
+        var peak = 0.0
+        for (k in low..high) peak = max(peak, power[k])
+        powerToDb(peak / SpectrumAnalyzer.HANN_PEAK_TO_TONE)
     }
 }
 
